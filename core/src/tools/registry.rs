@@ -84,6 +84,7 @@ impl Default for ToolRegistry {
         registry.register_factory(Box::new(crate::tools::builtin::ThinkingToolFactory));
         registry.register_factory(Box::new(crate::tools::builtin::TaskDoneToolFactory));
         registry.register_factory(Box::new(crate::tools::builtin::McpToolFactory));
+        registry.register_factory(Box::new(crate::tools::builtin::DifyToolFactory));
 
         registry
     }
@@ -121,7 +122,7 @@ mod tests {
         let tools = registry.list_tools();
 
         // Expected tools based on Python version
-        let expected_tools = vec!["sequentialthinking", "task_done", "mcp_tool"];
+        let expected_tools = vec!["sequentialthinking", "task_done", "mcp_tool", "dify_research"];
 
         println!("Available tools: {:?}", tools);
 

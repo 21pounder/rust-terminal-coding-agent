@@ -138,10 +138,10 @@ pub struct InputSectionContext {
 pub struct EnhancedTextInputProps {
     pub value: String,
     pub has_focus: bool,
-    pub on_change: Handler<'static, String>,
-    pub on_submit: Handler<'static, String>,
-    pub on_cursor_position_change: Handler<'static, (usize, usize)>, // (line, column)
-    pub on_file_list_state_change: Handler<'static, bool>,           // Track file list visibility
+    pub on_change: Handler<String>,
+    pub on_submit: Handler<String>,
+    pub on_cursor_position_change: Handler<(usize, usize)>, // (line, column)
+    pub on_file_list_state_change: Handler<bool>,           // Track file list visibility
     pub width: u16,
     pub placeholder: String,
     pub color: Option<Color>,
@@ -198,10 +198,10 @@ pub fn EnhancedTextInput(
 
     // Handle keyboard input
     hooks.use_terminal_events({
-        let mut on_change = props.on_change.take();
-        let mut on_submit = props.on_submit.take();
-        let mut on_cursor_position_change = props.on_cursor_position_change.take();
-        let mut on_file_list_state_change = props.on_file_list_state_change.take();
+        let on_change = props.on_change.clone();
+        let on_submit = props.on_submit.clone();
+        let on_cursor_position_change = props.on_cursor_position_change.clone();
+        let on_file_list_state_change = props.on_file_list_state_change.clone();
         let mut value = props.value.clone();
         let mut cursor_pos = cursor_pos;
         let mut show_file_list = show_file_list;
@@ -1166,28 +1166,31 @@ pub fn InputSection(mut hooks: Hooks, props: &InputSectionProps) -> impl Into<An
                 cursor_color: Some(Color::Rgb { r: 100, g: 149, b: 237 }),
                 project_path: project_path.clone(),
                 on_change: {
-                    let mut input_value = input_value;
+                    let input_value = input_value;
                     move |new_value| {
-                        input_value.set(new_value);
+                        let mut s = input_value;
+                        s.set(new_value);
                     }
                 },
                 on_cursor_position_change: {
-                    let mut cursor_position = cursor_position;
+                    let cursor_position = cursor_position;
                     move |(line, col)| {
-                        cursor_position.set((line, col));
+                        let mut s = cursor_position;
+                        s.set((line, col));
                     }
                 },
                 on_file_list_state_change: {
-                    let mut file_list_visible = file_list_visible;
+                    let file_list_visible = file_list_visible;
                     move |is_visible| {
-                        file_list_visible.set(is_visible);
+                        let mut s = file_list_visible;
+                        s.set(is_visible);
                     }
                 },
                 on_submit: {
-                    let mut input_value = input_value;
-                    let mut cursor_position = cursor_position;
-                    let mut input_history = input_history;
-                    let mut router = router.clone();
+                    let input_value = input_value;
+                    let cursor_position = cursor_position;
+                    let input_history = input_history;
+                    let router = std::sync::Mutex::new(router.clone());
                     let ui_sender = ui_sender.clone();
                     let llm_config = llm_config.clone();
                     let project_path = project_path.clone();
@@ -1199,24 +1202,26 @@ pub fn InputSection(mut hooks: Hooks, props: &InputSectionProps) -> impl Into<An
 
                         // Check if input is "/test" and navigate to test page
                         if input.trim().to_lowercase() == "/test" {
-                            // Navigate directly - no async needed!
-                            let _ = router.navigate("router_test");
-                            input_value.set(String::new());
-                            cursor_position.set((1, 1));
+                            let _ = router.lock().unwrap().navigate("router_test");
+                            let mut iv = input_value;
+                            iv.set(String::new());
+                            let mut cp = cursor_position;
+                            cp.set((1, 1));
                             return;
                         }
 
                         // Add to history before clearing input (fast, no I/O)
                         let input_for_history = input.clone();
-                        let mut history_clone = input_history.read().clone();
-
-                        // Add entry using fast method (no file I/O)
+                        let mut ih = input_history;
+                        let mut history_clone = ih.read().clone();
                         history_clone.add_entry(input_for_history);
-                        input_history.set(history_clone);
+                        ih.set(history_clone);
 
                         // Clear input immediately and reset cursor position
-                        input_value.set(String::new());
-                        cursor_position.set((1, 1));
+                        let mut iv = input_value;
+                        iv.set(String::new());
+                        let mut cp = cursor_position;
+                        cp.set((1, 1));
 
                         // Use enhanced task submission with file reference processing
                         crate::interactive::app::submit_task_with_file_processing(

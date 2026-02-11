@@ -8,10 +8,13 @@
 
 // Core modules
 pub mod agent;
+pub mod agents;
 pub mod config;
 pub mod error;
 pub mod llm;
 pub mod output;
+pub mod runtime;
+pub mod skills;
 pub mod tools;
 pub mod trajectory;
 

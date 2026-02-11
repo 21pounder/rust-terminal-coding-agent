@@ -84,6 +84,45 @@ pub struct ResolvedLlmConfig {
     pub headers: HashMap<String, String>,
 }
 
+/// Configuration for Dify workflow API
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct DifyConfig {
+    /// Dify API key (Bearer token)
+    pub api_key: String,
+    /// Dify API base URL
+    #[serde(default = "DifyConfig::default_base_url")]
+    pub base_url: String,
+    /// Optional workflow ID
+    pub workflow_id: Option<String>,
+}
+
+impl DifyConfig {
+    fn default_base_url() -> String {
+        "https://api.dify.ai/v1".to_string()
+    }
+
+    pub fn new(api_key: String, base_url: String) -> Self {
+        Self {
+            api_key,
+            base_url,
+            workflow_id: None,
+        }
+    }
+
+    pub fn validate(&self) -> Result<(), String> {
+        if self.api_key.is_empty() {
+            return Err("Dify API key cannot be empty".to_string());
+        }
+        if self.base_url.is_empty() {
+            return Err("Dify base URL cannot be empty".to_string());
+        }
+        if !self.base_url.starts_with("http://") && !self.base_url.starts_with("https://") {
+            return Err("Dify base URL must start with http:// or https://".to_string());
+        }
+        Ok(())
+    }
+}
+
 impl ResolvedLlmConfig {
     /// Create a new resolved LLM config
     pub fn new(protocol: Protocol, base_url: String, api_key: String, model: String) -> Self {

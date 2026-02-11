@@ -1,3 +1,4 @@
+#![allow(dead_code)]
 //! # tca CLI
 //!
 //! Command-line interface for terminal-coding-agent - a high-performance AI coding agent.
@@ -126,6 +127,9 @@ fn build_config_loader(cli: &Cli) -> CliConfigLoader {
 
 #[tokio::main]
 async fn main() -> Result<()> {
+    // Load .env file (ignore if not found)
+    dotenvy::dotenv().ok();
+
     let cli = Cli::parse();
 
     // Initialize tracing, only for run mode to debug

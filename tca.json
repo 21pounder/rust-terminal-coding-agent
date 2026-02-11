@@ -1,0 +1,12 @@
+{
+  "protocol": "anthropic",
+  "api_key": "sk-x4gZ37FbvAO7bwnfbKosXLiRwJ0Qi3LvafnRznSKUCUF0CZ2",
+  "base_url": "https://api.vectorengine.ai",
+  "model": "claude-opus-4-6-thinking",
+  "params": {},
+  "headers": {},
+  "dify": {
+    "api_key": "app-2VXcbWMTxbabDAk3OYKQ4NxS",
+    "base_url": "https://api.dify.ai/v1"
+  }
+}
