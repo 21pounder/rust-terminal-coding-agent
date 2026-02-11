@@ -44,6 +44,7 @@ pub fn DynamicStatusLine(
     let current_tokens = hooks.use_state(|| 0u32);
     let target_tokens = hooks.use_state(|| 0u32);
     let token_animation_start = hooks.use_state(std::time::Instant::now);
+    let completed_at = hooks.use_state(|| None::<std::time::Instant>);
 
     // Get animation config from props
     let context = &props.context;
@@ -59,38 +60,52 @@ pub fn DynamicStatusLine(
     let mut current_tokens_clone = current_tokens;
     let mut target_tokens_clone = target_tokens;
     let mut token_animation_start_clone = token_animation_start;
+    let mut completed_at_clone = completed_at;
     hooks.use_future(async move {
         let mut rx = ui_sender.subscribe();
-        while let Ok(event) = rx.recv().await {
-            match event {
-                AppMessage::AgentTaskStarted { operation } => {
-                    // Only reset timer and tokens when a new task actually starts.
-                    // Subsequent status updates during the same task should not reset elapsed time or tokens.
-                    let already_processing = *is_processing_clone.read();
-                    is_processing_clone.set(true);
-                    operation_clone.set(operation);
-                    if !already_processing {
-                        start_time_clone.set(std::time::Instant::now());
-                        current_tokens_clone.set(0);
-                        target_tokens_clone.set(0);
+        loop {
+            match rx.recv().await {
+                Ok(event) => match event {
+                    AppMessage::AgentTaskStarted { operation } => {
+                        // Only reset timer and tokens when a new task actually starts.
+                        // Subsequent status updates during the same task should not reset elapsed time or tokens.
+                        let already_processing = *is_processing_clone.read();
+                        is_processing_clone.set(true);
+                        operation_clone.set(operation);
+                        completed_at_clone.set(None);
+                        if !already_processing {
+                            start_time_clone.set(std::time::Instant::now());
+                            current_tokens_clone.set(0);
+                            target_tokens_clone.set(0);
+                        }
                     }
+                    AppMessage::AgentExecutionCompleted => {
+                        is_processing_clone.set(false);
+                        completed_at_clone.set(Some(std::time::Instant::now()));
+                    }
+                    AppMessage::AgentExecutionInterrupted { .. } => {
+                        is_processing_clone.set(false);
+                        completed_at_clone.set(Some(std::time::Instant::now()));
+                    }
+                    AppMessage::TokenUpdate { tokens } => {
+                        let current = *current_tokens_clone.read();
+                        if current == 0 && tokens > 0 {
+                            current_tokens_clone.set(tokens);
+                        }
+                        target_tokens_clone.set(tokens);
+                        token_animation_start_clone.set(std::time::Instant::now());
+                    }
+                    AppMessage::SystemMessage(_)
+                    | AppMessage::UserMessage(_)
+                    | AppMessage::InteractiveUpdate(_) => {
+                        // Ignored for status line
+                    }
+                },
+                Err(tokio::sync::broadcast::error::RecvError::Lagged(_)) => {
+                    continue;
                 }
-                AppMessage::AgentExecutionCompleted => {
-                    is_processing_clone.set(false);
-                    operation_clone.set(String::new());
-                }
-                AppMessage::AgentExecutionInterrupted { .. } => {
-                    is_processing_clone.set(false);
-                    operation_clone.set(String::new());
-                }
-                AppMessage::TokenUpdate { tokens } => {
-                    target_tokens_clone.set(tokens);
-                    token_animation_start_clone.set(std::time::Instant::now());
-                }
-                AppMessage::SystemMessage(_)
-                | AppMessage::UserMessage(_)
-                | AppMessage::InteractiveUpdate(_) => {
-                    // Ignored for status line
+                Err(tokio::sync::broadcast::error::RecvError::Closed) => {
+                    break;
                 }
             }
         }
@@ -135,20 +150,30 @@ pub fn DynamicStatusLine(
         }
     });
 
-    if !*is_processing.read() || operation.read().is_empty() {
+    let show_completion_grace = completed_at
+        .read()
+        .map(|t| t.elapsed() < std::time::Duration::from_secs(1))
+        .unwrap_or(false);
+
+    if (!*is_processing.read() && !show_completion_grace) || operation.read().is_empty() {
         return element! { View {} };
     }
 
     let elapsed = start_time.read().elapsed().as_secs();
     let spinner_chars = ["🌑", "🌒", "🌓", "🌔", "🌕", "🌖", "🌗", "🌘"];
     let spinner_index = (elapsed % 8) as usize;
-    let spinner = spinner_chars[spinner_index];
+    let spinner = if *is_processing.read() {
+        spinner_chars[spinner_index]
+    } else {
+        "✓"
+    };
+    let shown_tokens = (*current_tokens.read()).max(*target_tokens.read());
     let status_text = format!(
         "{} {}… ({}s · ↑ {} tokens · esc to interrupt)",
         spinner,
         &*operation.read(),
         elapsed,
-        *current_tokens.read(),
+        shown_tokens,
     );
 
     element! {

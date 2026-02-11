@@ -599,8 +599,8 @@ impl AgentCore {
             }
         }
 
-        // If no tool calls, we're done for this step
-        Ok(false)
+        // No tool calls — LLM is done responding, return control to the user
+        Ok(true)
     }
 }
 
