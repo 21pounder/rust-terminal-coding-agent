@@ -18,6 +18,25 @@ use std::path::Path;
 use std::sync::Arc;
 use std::time::Instant;
 
+/// Strip XML-like tags that LLMs sometimes emit as raw text
+/// (e.g. <sequentialthinking>, <function_calls>, <invoke>, etc.)
+fn strip_xml_tags(text: &str) -> String {
+    // Regex: match <tag>, </tag>, and <tag attr="val"> style tags
+    // for known LLM artifact tags
+    static RE: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| {
+        regex::Regex::new(
+            r"(?s)</?(?:sequentialthinking|thinking_process|thinking_output|thinking|step|total_thoughts|title|function_calls|invoke|parameter|antml:[\w]+)[^>]*>"
+        ).unwrap()
+    });
+    let result = RE.replace_all(text, "");
+    // Collapse runs of 3+ blank lines into 2
+    static BLANK: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| {
+        regex::Regex::new(r"\n{3,}").unwrap()
+    });
+    let result = BLANK.replace_all(&result, "\n\n");
+    result.trim().to_string()
+}
+
 /// TraeAgent - the main agent implementation
 pub struct AgentCore {
     config: AgentConfig,
@@ -588,9 +607,10 @@ impl AgentCore {
 
         // If no tool calls, handle text response
         if let Some(text_content) = response.message.get_text() {
-            if !text_content.trim().is_empty() {
-                // Emit the agent's text response as a normal message
-                self.output.normal(&text_content).await.unwrap_or_else(|e| {
+            let cleaned = strip_xml_tags(&text_content);
+            if !cleaned.is_empty() {
+                // Emit the agent's text response (XML tags stripped)
+                self.output.normal(&cleaned).await.unwrap_or_else(|e| {
                     let _ = futures::executor::block_on(
                         self.output
                             .debug(&format!("Failed to emit agent response message: {}", e)),
@@ -630,6 +650,36 @@ impl Agent for AgentCore {
 }
 
 impl AgentCore {
+    /// Build user message, injecting skill content when a /skill-name command is detected
+    fn build_user_message_with_skill(&self, task: &str, project_path: &Path) -> String {
+        let trimmed = task.trim();
+        if trimmed.starts_with('/') {
+            // Extract skill name (first word after /)
+            let after_slash = &trimmed[1..];
+            let skill_name = after_slash.split_whitespace().next().unwrap_or("");
+            let user_query = after_slash[skill_name.len()..].trim();
+
+            // Try to load matching skill
+            let skills = crate::skills::SkillLoader::load_from_project(project_path);
+            if let Some(skill) = skills.iter().find(|s| s.metadata.name == skill_name) {
+                tracing::info!("Skill matched: {} ({})", skill_name, skill.source_path.display());
+                let skill_dir = skill.source_path.parent().unwrap_or(project_path);
+                return format!(
+                    "[Skill Instruction]:\n\
+                     You MUST follow the instructions below to complete this task.\n\
+                     Skill directory: {}\n\n\
+                     {}\n\n\
+                     [User Query]: {}",
+                    skill_dir.display(),
+                    skill.content,
+                    if user_query.is_empty() { task } else { user_query }
+                );
+            }
+        }
+        // No skill match — normal message
+        build_user_message(task)
+    }
+
     /// Trim conversation history to prevent token overflow
     /// Keeps the system prompt and recent messages, removes older conversation
     /// TODO
@@ -835,8 +885,8 @@ impl AgentCore {
             }
         }
 
-        // Add user message with task
-        let user_message = build_user_message(task);
+        // Add user message with task (inject skill content if skill command detected)
+        let user_message = self.build_user_message_with_skill(task, project_path);
         self.conversation_history
             .push(LlmMessage::user(&user_message));
 
