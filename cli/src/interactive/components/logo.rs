@@ -5,25 +5,23 @@
 use iocraft::prelude::*;
 
 // Static logo lines with individual colors for gradient effect
-// TODO Need a beautiful logo
 pub const TCA_LOGO_LINES: &[&str] = &[
-    " ███",
-    "░░░███",
-    "  ░░░███",
-    "    ░░░███",
-    "     ███░",
-    "   ███░",
-    " ███░",
-    "░░░",
+    "████████╗ ██████╗ █████╗ ██████╗ ██╗   ██╗███████╗████████╗",
+    "╚══██╔══╝██╔════╝██╔══██╗██╔══██╗██║   ██║██╔════╝╚══██╔══╝",
+    "   ██║   ██║     ███████║██████╔╝██║   ██║███████╗   ██║   ",
+    "   ██║   ██║     ██╔══██║██╔══██╗██║   ██║╚════██║   ██║   ",
+    "   ██║   ╚██████╗██║  ██║██║  ██║╚██████╔╝███████║   ██║   ",
+    "   ╚═╝    ╚═════╝╚═╝  ╚═╝╚═╝  ╚═╝ ╚═════╝ ╚══════╝   ╚═╝   ",
 ];
 
-// Color gradient from bright green to darker green
+// Color gradient from white to gray
 pub const LOGO_COLORS: &[(u8, u8, u8)] = &[
-    (0, 255, 127), // Bright green
-    (0, 240, 120), // Slightly darker
-    (0, 225, 113), // Medium bright
-    (0, 210, 106), // Medium
-    (0, 195, 99),  // Medium dark
+    (255, 255, 255), // White
+    (220, 220, 220), // Light gray
+    (190, 190, 190), // Medium light
+    (160, 160, 160), // Medium gray
+    (130, 130, 130), // Medium dark
+    (100, 100, 100), // Dark gray
 ];
 
 /// TCA ASCII Art Logo Component with gradient colors
@@ -32,7 +30,7 @@ pub fn TcaLogo(_hooks: Hooks) -> impl Into<AnyElement<'static>> {
     element! {
         View(key: "logo-content", flex_direction: FlexDirection::Column) {
             #(TCA_LOGO_LINES.iter().enumerate().map(|(i, line)| {
-                let color = LOGO_COLORS.get(i).unwrap_or(&(0, 150, 78));
+                let color = LOGO_COLORS.get(i).unwrap_or(&(100, 100, 100));
                 element! {
                     Text(
                         content: *line,
@@ -50,7 +48,7 @@ pub fn output_logo_to_terminal<T: crate::interactive::terminal_output::OutputHan
     // Output TCA logo line by line with colors
     for (i, line) in TCA_LOGO_LINES.iter().enumerate() {
         if !line.trim().is_empty() {
-            let color = LOGO_COLORS.get(i).unwrap_or(&(0, 150, 78));
+            let color = LOGO_COLORS.get(i).unwrap_or(&(100, 100, 100));
             // Use ANSI color codes for terminal output
             let colored_line = crate::interactive::terminal_output::apply_rgb_color(
                 line, color.0, color.1, color.2,
