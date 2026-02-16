@@ -11,7 +11,7 @@ keywords.workspace = true
 categories.workspace = true
 
 [[bin]]
-name = "tca"
+name = "tcarust"
 path = "src/main.rs"
 
 [dependencies]

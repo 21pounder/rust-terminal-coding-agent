@@ -29,7 +29,7 @@ use config::CliConfigLoader;
 
 /// tca - A high-performance AI coding agent
 #[derive(Parser)]
-#[command(name = "tca")]
+#[command(name = "tcarust")]
 #[command(version = env!("CARGO_PKG_VERSION"))]
 #[command(about = "A high-performance AI coding agent written in Rust")]
 #[command(long_about = None)]
