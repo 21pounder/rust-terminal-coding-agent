@@ -42,4 +42,5 @@ temp/
 .claude
 CLAUDE.md
 coro.json
+tca.json
 .augment
