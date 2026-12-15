@@ -1,0 +1,25 @@
+[package]
+name = "ironanvil"
+version = "3.0.0"
+edition.workspace = true
+license.workspace = true
+description = "Rust terminal coding agent based on Anvil v2"
+
+[dependencies]
+anyhow.workspace = true
+clap.workspace = true
+dirs.workspace = true
+futures.workspace = true
+ignore.workspace = true
+reqwest.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+serde_yaml.workspace = true
+tokio.workspace = true
+uuid = { workspace = true, features = ["v5"] }
+tempfile = "3.0"
+globset = "0.4"
+regex = "1.0"
+
+[target.'cfg(windows)'.dependencies]
+windows-registry = "0.101"

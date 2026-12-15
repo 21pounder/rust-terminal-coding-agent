@@ -1150,8 +1150,8 @@ pub fn InputSection(mut hooks: Hooks, props: &InputSectionProps) -> impl Into<An
     element! {
         View(
             key: "input-section",
-            flex_shrink: 0.0,
-            flex_grow: 0.0,
+            flex_shrink: Some(0.0),
+            flex_grow: 0.0_f32,
             flex_direction: FlexDirection::Column,
             position: Position::Relative,
         ) {
