@@ -1,5 +1,7 @@
 <h1 align="center">tcarust</h1>
 
+Anvil v2 的 Rust 移植版见 [IronAnvil](ironanvil/README.md)。
+
 <p align="center">
   <em>终端里的 AI 编码助手。快速。强大。Rust 编写。</em>
 </p>

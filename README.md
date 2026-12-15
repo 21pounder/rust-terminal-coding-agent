@@ -1,5 +1,7 @@
 <h1 align="center">tcarust</h1>
 
+See [IronAnvil](ironanvil/README.md) for the Rust port of Anvil v2.
+
 <p align="center">
   <em>Your AI coding agent, in the terminal. Fast. Powerful. Written in Rust.</em>
 </p>
