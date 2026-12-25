@@ -93,6 +93,72 @@ fn chat(message: Value) -> String {
     json!({"choices":[{"message":message,"finish_reason":"stop"}]}).to_string()
 }
 
+#[tokio::test]
+async fn ink_interrupt_rejects_stale_approval_and_accepts_new_input() {
+    use tokio::io::{AsyncBufReadExt, AsyncWriteExt};
+    let cwd = tempfile::tempdir().unwrap();
+    let mut backend = tokio::process::Command::new(env!("CARGO_BIN_EXE_ironanvil"))
+        .args([
+            "--ink-backend",
+            "--eval",
+            "--provider",
+            "custom",
+            "--model",
+            "mock",
+            "--base-url",
+            "http://127.0.0.1:1",
+        ])
+        .current_dir(cwd.path())
+        .env("IRONANVIL_HOME", cwd.path().join("state"))
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .kill_on_drop(true)
+        .spawn()
+        .unwrap();
+    let mut sender = backend.stdin.take().unwrap();
+    let mut events = tokio::io::BufReader::new(backend.stdout.take().unwrap()).lines();
+    tokio::time::timeout(Duration::from_secs(10), async {
+        let mut replies = Vec::new();
+        while let Some(line) = events.next_line().await.unwrap() {
+            let event: Value = serde_json::from_str(&line).unwrap();
+            let inputs = match event["type"].as_str().unwrap() {
+                "session" => continue,
+                "ready" if replies.len() < 2 => vec![json!({"type":"submit","text":"/clear"})],
+                "ready" => break,
+                "prompt" => {
+                    assert_eq!(event["confirm"], true);
+                    replies.push(event["id"].clone());
+                    if replies.len() == 1 {
+                        vec![json!({"type":"cancel"})]
+                    } else {
+                        assert_ne!(replies[0], replies[1]);
+                        vec![
+                            json!({"type":"answer","id":replies[0],"text":"y"}),
+                            json!({"type":"answer","id":replies[1],"text":"n"}),
+                        ]
+                    }
+                }
+                "notice" => {
+                    assert_eq!(event["text"], "Interrupted");
+                    continue;
+                }
+                other => panic!("Unexpected event: {other}"),
+            };
+            for input in inputs {
+                sender
+                    .write_all(format!("{input}\n").as_bytes())
+                    .await
+                    .unwrap();
+            }
+        }
+        assert_eq!(replies.len(), 2);
+        drop(sender);
+        assert!(backend.wait().await.unwrap().success());
+    })
+    .await
+    .expect("Ink backend stopped responding");
+}
+
 #[test]
 fn headless_write_and_resume_keep_the_tool_exchange() {
     let cwd = tempfile::tempdir().unwrap();

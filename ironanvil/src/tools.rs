@@ -8,7 +8,7 @@ use std::{
     collections::{hash_map::DefaultHasher, HashMap},
     fs::{self, File},
     hash::{Hash, Hasher},
-    io::{self, IsTerminal, Read, Write},
+    io::{self, Read, Write},
     path::{Component, Path, PathBuf},
     process::Stdio,
     time::Duration,
@@ -22,7 +22,7 @@ pub struct Tools {
     pub cwd: PathBuf,
     pub roots: Vec<PathBuf>,
     pub allow: Vec<String>,
-    pub prompt: bool,
+    pub ui: crate::tui::Ui,
     pub allow_writes: bool,
     pub todos: Value,
     pub skills: crate::skills::Skills,
@@ -61,7 +61,8 @@ pub fn schema(include_skills: bool) -> Vec<Value> {
 
 impl Tools {
     pub async fn execute(&mut self, call: &Call) -> (bool, String) {
-        eprintln!("[{}]", printable(&call.function.name));
+        self.ui
+            .notice(format!("[{}]", printable(&call.function.name)));
         match self.run(call).await {
             Ok(output) => (true, bounded(output)),
             Err(err) => (false, bounded(format!("Tool error: {err:#}"))),
@@ -87,7 +88,8 @@ impl Tools {
                 let path = self.resolve(requested, true)?;
                 let content = field(&args, "content")?;
                 ensure!(content.len() as u64 <= FILE_LIMIT, "File exceeds 2 MiB");
-                self.approve("Write", &path.display().to_string(), self.allow_writes)?;
+                self.approve("Write", &path.display().to_string(), self.allow_writes)
+                    .await?;
                 let _lock = self.lock(&path)?;
                 ensure!(
                     path == self.resolve(requested, true)?,
@@ -116,7 +118,8 @@ impl Tools {
                 let size = (original.len() - count * old.len())
                     .saturating_add(count.saturating_mul(new.len()));
                 ensure!(size as u64 <= FILE_LIMIT, "File would exceed 2 MiB");
-                self.approve("Edit", &path.display().to_string(), self.allow_writes)?;
+                self.approve("Edit", &path.display().to_string(), self.allow_writes)
+                    .await?;
                 let _lock = self.lock(&path)?;
                 ensure!(
                     self.resolve(requested, false)? == path && read_text(&path)? == original,
@@ -137,7 +140,7 @@ impl Tools {
                 ensure!(!command.trim().is_empty(), "Expected a command");
                 let timeout = number(&args, "timeout_ms", 120_000, 300_000)?;
                 let approved = self.allow.iter().any(|rule| rule == command);
-                self.approve("Bash", command, approved)?;
+                self.approve("Bash", command, approved).await?;
                 run_command(&self.cwd, command, Duration::from_millis(timeout)).await
             }
             "TodoWrite" => {
@@ -156,8 +159,10 @@ impl Tools {
                 Ok(format!("Updated {} task(s)", todos.len()))
             }
             "AskUserQuestion" => {
-                ensure!(self.prompt, "Interactive input is unavailable");
-                let answer = ask(&printable(field(&args, "question")?))?;
+                let answer = self
+                    .ui
+                    .ask(printable(field(&args, "question")?), false)
+                    .await?;
                 ensure!(!answer.is_empty(), "The user did not provide an answer");
                 Ok(answer)
             }
@@ -172,7 +177,8 @@ impl Tools {
                     name,
                     &args.to_string(),
                     self.allow_mcp.iter().any(|rule| rule == name),
-                )?;
+                )
+                .await?;
                 self.mcp.call(name, args).await
             }
             name => bail!("Unknown tool {name:?}"),
@@ -204,10 +210,14 @@ impl Tools {
         Ok(())
     }
 
-    fn approve(&self, tool: &str, target: &str, allowed: bool) -> Result<()> {
+    async fn approve(&self, tool: &str, target: &str, allowed: bool) -> Result<()> {
         if allowed
-            || (self.prompt
-                && ask(&format!("{tool} {} [y/N]", printable(target)))?.eq_ignore_ascii_case("y"))
+            || (self.ui.interactive()
+                && self
+                    .ui
+                    .ask(format!("{tool} {}", printable(target)), true)
+                    .await?
+                    == "y")
         {
             return Ok(());
         }
@@ -349,18 +359,6 @@ fn read_lines(contents: &str, offset: usize, limit: usize) -> String {
         output.push_str(&format!("{}: {preview}{suffix}\n", index + 1));
     }
     output
-}
-
-pub fn ask(prompt: &str) -> Result<String> {
-    ensure!(
-        io::stdin().is_terminal(),
-        "Interactive input is unavailable"
-    );
-    eprint!("{prompt} ");
-    io::stderr().flush()?;
-    let mut line = String::new();
-    io::stdin().read_line(&mut line)?;
-    Ok(line.trim().to_owned())
 }
 
 pub fn printable(text: &str) -> String {
@@ -557,7 +555,7 @@ mod tests {
             cwd: cwd.clone(),
             roots: vec![cwd.clone()],
             allow: Vec::new(),
-            prompt: false,
+            ui: Default::default(),
             allow_writes: true,
             todos: Value::Null,
             skills: Default::default(),
