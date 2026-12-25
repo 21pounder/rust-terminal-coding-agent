@@ -41,7 +41,22 @@ ironanvil import-session "C:/path/to/anvil/session/state.json"
 
 把 Markdown 提示词模板放进对应的 `commands/` 目录，即可通过 `/模板名 参数` 调用。模板支持 `$ARGUMENTS` 和 `$1`、`$2` 等占位符。
 
-当前命令行使用行式交互。v2 的 Ink 界面、后台作业和子代理、hooks、插件管理、HTTP MCP、LSP、Web 工具、定时任务和多模态会话尚未移植。
+### 交互终端
+
+在终端中运行 `cargo run -p ironanvil` 或 `ironanvil` 即可进入 Ink 界面。交互模式需要 Node.js 22 或更高版本和 npm。首次启动会用锁文件安装依赖并缓存到 `~/.ironanvil/tui/`。传入任务参数或用管道提供任务时，由 Rust 直接执行。
+
+| 按键 | 操作 |
+| --- | --- |
+| Enter | 提交消息。模型运行时排队，当前回合结束后依次发送 |
+| Alt+Enter 或 Shift+Enter | 插入换行，取决于终端能否区分组合键。粘贴多行文本后按 Enter 发送 |
+| ↑ / ↓ | 浏览历史，回到最新位置恢复草稿 |
+| ← / →、Home / End | 移动光标，支持中文和组合 emoji |
+| Esc | 拒绝审批、跳过提问、清空队列、中断当前任务或清空输入，按当前状态处理 |
+| Y / N | 同意或拒绝审批，直接按 Enter 默认拒绝 |
+| Ctrl+C | 中断任务或清空草稿，两秒内再按一次退出 |
+| Ctrl+D | 空输入且空闲时退出 |
+
+在 `ironanvil/tui` 下运行 `npm ci --ignore-scripts` 和 `npm test` 可验证键盘事件处理。
 
 ```powershell
 cargo test -p ironanvil

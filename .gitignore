@@ -1,5 +1,6 @@
 # Rust
 /target/
+/ironanvil/tui/node_modules/
 **/*.rs.bk
 Cargo.lock
 

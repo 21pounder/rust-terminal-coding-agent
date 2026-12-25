@@ -143,7 +143,7 @@ pub fn import(home: &Path, cwd: &Path, file: &Path) -> Result<Uuid> {
     Ok(session.state.id)
 }
 
-fn recover(messages: &mut Vec<Message>) {
+pub(crate) fn recover(messages: &mut Vec<Message>) {
     let Some(index) = messages.iter().rposition(|m| m.role == "assistant") else {
         return;
     };

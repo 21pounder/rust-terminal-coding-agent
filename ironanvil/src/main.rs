@@ -7,6 +7,7 @@ mod responses;
 mod session;
 mod skills;
 mod tools;
+mod tui;
 
 use agent::Agent;
 use anyhow::{ensure, Context, Result};
@@ -18,12 +19,14 @@ use std::{
     io::{self, IsTerminal, Read},
     path::PathBuf,
 };
-use tools::{ask, printable, read_text, Tools};
+use tools::{printable, read_text, Tools};
 use uuid::Uuid;
 
 #[derive(Parser)]
 #[command(version, about, args_conflicts_with_subcommands = true)]
 struct Args {
+    #[arg(long, hide = true)]
+    ink_backend: bool,
     /// Prompt for a single headless turn. With no prompt, open an interactive session.
     #[arg(num_args = 1.., trailing_var_arg = true)]
     prompt: Vec<String>,
@@ -91,6 +94,13 @@ async fn main() -> Result<()> {
     let args = Args::parse();
     let cwd = env::current_dir()?.canonicalize()?;
     let home = config::home()?;
+    if args.command.is_none()
+        && args.prompt.is_empty()
+        && !args.ink_backend
+        && io::stdin().is_terminal()
+    {
+        return tui::launch(&home);
+    }
     if let Some(Command::ImportSession { file }) = &args.command {
         let id = session::import(&home, &cwd, file)?;
         println!("{id}");
@@ -166,7 +176,7 @@ async fn main() -> Result<()> {
         ensure!(path.is_dir(), "--add-dir must be a directory");
         roots.push(path);
     }
-    let interactive = args.prompt.is_empty() && io::stdin().is_terminal();
+    let (ui, prompts) = tui::Ui::new(args.ink_backend);
     let mcp = if args.no_mcp || args.eval {
         mcp::Mcp::default()
     } else {
@@ -177,7 +187,7 @@ async fn main() -> Result<()> {
         roots,
         allow: args.allow,
         allow_writes: args.allow_writes,
-        prompt: interactive,
+        ui,
         todos: session.state.todos.clone(),
         skills,
         mcp,
@@ -197,13 +207,13 @@ async fn main() -> Result<()> {
         memory,
     };
 
-    if interactive {
+    if args.ink_backend {
         let commands = if args.no_skills || args.eval {
             skills::Commands::new()
         } else {
             skills::commands(&home, &agent.tools.cwd)
         };
-        interactive_loop(&mut agent, &commands).await
+        tui::run(&mut agent, &commands, prompts).await
     } else {
         let mut prompt = args.prompt.join(" ");
         if prompt.is_empty() {
@@ -224,95 +234,52 @@ async fn main() -> Result<()> {
     }
 }
 
-async fn interactive_loop(agent: &mut Agent, commands: &skills::Commands) -> Result<()> {
-    eprintln!(
-        "IronAnvil · {} · {}\n/help for commands",
-        printable(&agent.client.model),
-        agent.session.state.id
-    );
-    loop {
-        eprint!("ironanvil> ");
-        use std::io::Write;
-        io::stderr().flush()?;
-        let mut input = String::new();
-        if io::stdin().read_line(&mut input)? == 0 {
-            break;
+async fn dispatch(agent: &mut Agent, commands: &skills::Commands, input: &str) -> Result<()> {
+    let ui = &agent.tools.ui;
+    match input {
+        "/help" => ui.notice("/help  /exit  /session  /status  /clear  /compact  /retry  /model [id]  /memory [note]  /<skill> [arguments]"),
+        "/session" => ui.notice(agent.session.state.id.to_string()),
+        "/status" => ui.notice(format!("{} · {}\n{}", printable(&agent.session.state.provider),
+            printable(&agent.client.model), printable(&agent.tools.todos.to_string()))),
+        "/clear" => {
+            if ui.ask("Clear this session's history?".into(), true).await? == "y" {
+                agent.session.state.messages.clear();
+                agent.session.state.summary = None;
+                agent.session.state.todos = serde_json::Value::Null;
+                agent.tools.todos = serde_json::Value::Null;
+                agent.tools.read_versions.clear();
+                agent.session.save()?;
+                ui.notice("Session history cleared");
+            }
         }
-        let input = input.trim();
-        let result = match input {
-            "" => continue,
-            "/exit" | "/quit" => break,
-            "/help" => {
-                println!("/help  /exit  /session  /status  /clear  /compact  /retry  /model [id]  /memory [note]  /<skill> [arguments]");
-                continue;
+        "/compact" => {
+            if !agent.compact(true).await? {
+                agent.tools.ui.notice("The conversation is empty.");
             }
-            "/session" => {
-                println!("{}", agent.session.state.id);
-                continue;
-            }
-            "/status" => {
-                println!(
-                    "{} · {}\n{}",
-                    printable(&agent.session.state.provider),
-                    printable(&agent.client.model),
-                    printable(&agent.tools.todos.to_string())
-                );
-                continue;
-            }
-            "/clear" => {
-                if ask("Clear this session's history? [y/N]")?.eq_ignore_ascii_case("y") {
-                    agent.session.state.messages.clear();
-                    agent.session.state.summary = None;
-                    agent.session.state.todos = serde_json::Value::Null;
-                    agent.tools.todos = serde_json::Value::Null;
-                    agent.tools.read_versions.clear();
-                    agent.session.save()?;
-                }
-                continue;
-            }
-            "/compact" => agent.compact(true).await.map(|changed| {
-                if !changed {
-                    println!("The conversation is empty.");
-                }
-            }),
-            "/retry" if has_pending_response(agent) => agent.turn(None).await,
-            "/retry" => {
-                eprintln!("No pending response");
-                continue;
-            }
-            "/model" => {
-                println!("{}", printable(&agent.client.model));
-                continue;
-            }
-            text if text.starts_with("/model ") => {
-                let model = text["/model ".len()..].trim().to_owned();
-                agent.client.switch_model(model.clone())?;
-                agent.session.state.model = model;
-                agent.session.save()
-            }
-            text if text == "/memory" || text.starts_with("/memory ") => {
-                update_memory(agent, text.trim_start_matches("/memory").trim()).map(|_| ())
-            }
-            text if text.starts_with('/') => {
-                let (name, rest) = text[1..].split_once(' ').unwrap_or((&text[1..], ""));
-                if let Some(command) = commands.get(name) {
-                    agent
-                        .turn(Some(skills::expand_command(command, rest)))
-                        .await
-                } else if let Some(skill) = skills::invoke(&agent.tools.skills, name, true) {
-                    agent
-                        .turn(Some(format!("{skill}\n\nUser arguments: {rest}")))
-                        .await
-                } else {
-                    eprintln!("Unknown command. Use /help.");
-                    continue;
-                }
-            }
-            prompt => agent.turn(Some(prompt.into())).await,
-        };
-        if let Err(err) = result {
-            eprintln!("{}", printable(&format!("{err:#}")));
         }
+        "/retry" if has_pending_response(agent) => agent.turn(None).await?,
+        "/retry" => ui.notice("No pending response"),
+        "/model" => ui.notice(printable(&agent.client.model)),
+        text if text.starts_with("/model ") => {
+            let model = text["/model ".len()..].trim().to_owned();
+            agent.client.switch_model(model.clone())?;
+            agent.session.state.model = model;
+            agent.session.save()?;
+        }
+        text if text == "/memory" || text.starts_with("/memory ") => {
+            update_memory(agent, text.trim_start_matches("/memory").trim())?;
+        }
+        text if text.starts_with('/') => {
+            let (name, rest) = text[1..].split_once(' ').unwrap_or((&text[1..], ""));
+            if let Some(command) = commands.get(name) {
+                agent.turn(Some(skills::expand_command(command, rest))).await?;
+            } else if let Some(skill) = skills::invoke(&agent.tools.skills, name, true) {
+                agent.turn(Some(format!("{skill}\n\nUser arguments: {rest}"))).await?;
+            } else {
+                ui.notice("Unknown command. Use /help.");
+            }
+        }
+        prompt => agent.turn(Some(prompt.into())).await?,
     }
     Ok(())
 }
@@ -321,10 +288,13 @@ fn update_memory(agent: &Agent, note: &str) -> Result<()> {
     let path = agent.memory.as_ref().context("Memory is disabled")?;
     let dir = path.parent().context("Invalid memory path")?;
     if note.is_empty() {
-        println!("{}", printable(&path.display().to_string()));
+        agent
+            .tools
+            .ui
+            .notice(printable(&path.display().to_string()));
         if path.exists() {
             for line in read_text(path)?.lines() {
-                println!("{}", printable(line));
+                agent.tools.ui.notice(printable(line));
             }
         }
         return Ok(());
@@ -337,7 +307,7 @@ fn update_memory(agent: &Agent, note: &str) -> Result<()> {
         .open(path)?;
     file.write_all(format!("- {note}\n").as_bytes())?;
     file.sync_data()?;
-    println!("Saved workspace memory");
+    agent.tools.ui.notice("Saved workspace memory");
     Ok(())
 }
 

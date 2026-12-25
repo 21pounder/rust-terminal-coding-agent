@@ -4,7 +4,6 @@ use crate::{
     tools::{schema, Tools},
 };
 use anyhow::{bail, Context, Result};
-use std::io::{self, Write};
 
 pub struct Agent {
     pub client: Client,
@@ -53,13 +52,13 @@ impl Agent {
                         .chars()
                         .filter(|c| !c.is_control() || matches!(c, '\n' | '\t'))
                         .collect();
-                    print!("{rendered}");
+                    self.tools.ui.chunk(&rendered)?;
                     printed |= !rendered.is_empty();
-                    Ok(io::stdout().flush()?)
+                    Ok(())
                 })
                 .await;
             if printed {
-                println!();
+                self.tools.ui.end_message()?;
             }
             let assistant = result?;
             let calls = assistant.tool_calls.clone();
@@ -71,7 +70,10 @@ impl Agent {
             for call in calls {
                 let (ok, output) = self.tools.execute(&call).await;
                 if !ok {
-                    eprintln!("[{} failed]", crate::tools::printable(&call.function.name));
+                    self.tools.ui.notice(format!(
+                        "[{} failed]",
+                        crate::tools::printable(&call.function.name)
+                    ));
                 }
                 let mut result = Message::text("tool", output);
                 result.tool_call_id = Some(call.id);
@@ -133,7 +135,7 @@ impl Agent {
         self.session.state.summary = Some(truncate(&summary, self.context_bytes / 4));
         self.session.state.messages.drain(..cutoff);
         self.session.save()?;
-        eprintln!("Compacted {cutoff} messages");
+        self.tools.ui.notice(format!("Compacted {cutoff} messages"));
         Ok(true)
     }
 }
