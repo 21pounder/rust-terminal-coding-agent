@@ -1,7 +1,5 @@
 <h1 align="center">tcarust</h1>
 
-Anvil v2 的 Rust 移植版见 [IronAnvil](ironanvil/README.md)。
-
 <p align="center">
   <em>终端里的 AI 编码助手。快速。强大。Rust 编写。</em>
 </p>
@@ -29,6 +27,24 @@ Anvil v2 的 Rust 移植版见 [IronAnvil](ironanvil/README.md)。
 
 ---
 
+## 选择终端助手
+
+| 助手 | 从仓库根目录启动 | 配置文件 |
+| --- | --- | --- |
+| [IronAnvil](ironanvil/README.md) · Anvil v2 的 Rust 移植版，使用 React Ink 处理键盘输入 | `cargo run -p ironanvil` | `~/.ironanvil/settings.json` |
+| [tcarust](cli/) · 支持多智能体协作和代码知识图谱 | `cargo run -p tca-cli` | `tca.json` |
+
+### 快速启动 IronAnvil
+
+使用 Rust 1.89+ 构建。交互模式还需要 Node.js 22+ 和 npm，首次启动会自动安装 Ink 依赖。以下 PowerShell 示例使用默认的 DeepSeek 服务。
+
+```powershell
+$env:DEEPSEEK_API_KEY = "<你的密钥>"
+cargo run -p ironanvil
+```
+
+进入界面后输入 `/help` 查看命令。直接传入任务即可单次运行，例如 `cargo run -p ironanvil -- "总结这个项目的测试"`。更多用法见 [自定义网关、快捷键与会话管理](ironanvil/README.md)。
+
 ## ✨ 什么是 tcarust？
 
 基于终端的 AI 编码助手，通过自然语言对话帮你读写代码、执行命令、分析和解决复杂问题。
@@ -46,8 +62,8 @@ Anvil v2 的 Rust 移植版见 [IronAnvil](ironanvil/README.md)。
 ## 📦 安装
 
 ```bash
-git clone https://github.com/21pounder/terminal-coding-agent.git
-cd terminal-coding-agent
+git clone https://github.com/21pounder/rust-terminal-coding-agent.git
+cd rust-terminal-coding-agent
 cargo install --path cli
 ```
 
@@ -89,13 +105,17 @@ tcarust
 ## 📁 项目结构
 
 ```
-core/           # 核心库 — 智能体循环、LLM 客户端、工具系统
+ironanvil/      # IronAnvil
+├── src/        # Rust 后端、模型客户端、工具和会话
+└── tui/        # React Ink 界面和键盘事件处理
+
+core/src/       # 核心库 — 智能体循环、LLM 客户端、工具系统
 ├── agent/      #   智能体核心、提示词、配置、对话管理
 ├── agents/     #   多智能体（协调者、编码者、阅读者、审查者）
 ├── llm/        #   LLM 客户端（OpenAI、Anthropic）
 └── tools/      #   内置工具定义
 
-cli/            # CLI — TUI、交互模式、工具实现
+cli/src/        # CLI — TUI、交互模式、工具实现
 ├── interactive/#   终端 UI 组件
 ├── tools/      #   bash、edit、glob、json_edit
 └── config/     #   配置加载器

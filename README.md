@@ -1,7 +1,5 @@
 <h1 align="center">tcarust</h1>
 
-See [IronAnvil](ironanvil/README.md) for the Rust port of Anvil v2.
-
 <p align="center">
   <em>Your AI coding agent, in the terminal. Fast. Powerful. Written in Rust.</em>
 </p>
@@ -29,6 +27,24 @@ See [IronAnvil](ironanvil/README.md) for the Rust port of Anvil v2.
 
 ---
 
+## Choose a terminal agent
+
+| Agent | Run from the repository root | Configuration |
+| --- | --- | --- |
+| [IronAnvil](ironanvil/README.md) · Rust port of Anvil v2 with a React Ink interface | `cargo run -p ironanvil` | `~/.ironanvil/settings.json` |
+| [tcarust](cli/) · Multi-agent coordination and code knowledge graphs | `cargo run -p tca-cli` | `tca.json` |
+
+### Start IronAnvil
+
+Build with Rust 1.89+. Interactive mode also requires Node.js 22+ and npm. The first launch installs Ink dependencies automatically. This shell example uses the default DeepSeek provider.
+
+```bash
+export DEEPSEEK_API_KEY="<your-key>"
+cargo run -p ironanvil
+```
+
+Enter `/help` to see available commands. For a single task, run `cargo run -p ironanvil -- "Summarize the tests in this project"`. See the [IronAnvil guide](ironanvil/README.md) for custom gateways, keyboard shortcuts and sessions.
+
 ## ✨ What is tcarust?
 
 A terminal-based AI coding agent that helps you read, write, edit code, execute commands, and reason through complex problems — all through natural language.
@@ -46,8 +62,8 @@ A terminal-based AI coding agent that helps you read, write, edit code, execute 
 ## 📦 Installation
 
 ```bash
-git clone https://github.com/21pounder/terminal-coding-agent.git
-cd terminal-coding-agent
+git clone https://github.com/21pounder/rust-terminal-coding-agent.git
+cd rust-terminal-coding-agent
 cargo install --path cli
 ```
 
@@ -89,13 +105,17 @@ tcarust
 ## 📁 Project Structure
 
 ```
-core/           # Core library — agent loop, LLM clients, tool system
+ironanvil/      # IronAnvil
+├── src/        # Rust backend, model clients, tools and sessions
+└── tui/        # React Ink interface and keyboard handling
+
+core/src/       # Core library — agent loop, LLM clients, tool system
 ├── agent/      #   Agent core, prompt, config, conversation management
 ├── agents/     #   Multi-agent (coordinator, coder, reader, reviewer)
 ├── llm/        #   LLM clients (OpenAI, Anthropic)
 └── tools/      #   Built-in tool definitions
 
-cli/            # CLI — TUI, interactive mode, tool implementations
+cli/src/        # CLI — TUI, interactive mode, tool implementations
 ├── interactive/#   Terminal UI components
 ├── tools/      #   bash, edit, glob, json_edit
 └── config/     #   Configuration loader
